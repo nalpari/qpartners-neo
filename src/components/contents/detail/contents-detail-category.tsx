@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import type { CategoryNode } from "@/components/contents/list/contents-contents";
 import { LEGACY_PRODUCT_STATUS_AXIS_CODE } from "@/lib/schemas/common";
+import { INTERNAL_CATEGORY_TEXT_CLASS } from "@/components/common";
 
 // Design Ref: §4.4 — 카테고리 8그룹 매핑, isInternalOnly 적색, 콤마 처리
 
@@ -77,7 +78,7 @@ export function ContentsDetailCategory({
               {group.internalValues.length > 0 && (
                 <>
                   {group.normalValues.length > 0 ? ", " : ""}
-                  <span className="text-[#FF1A1A]">
+                  <span className={INTERNAL_CATEGORY_TEXT_CLASS}>
                     {group.internalValues.join(", ")}
                   </span>
                 </>
