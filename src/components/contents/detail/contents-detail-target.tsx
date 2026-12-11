@@ -44,6 +44,7 @@ export function ContentsDetailTarget({ targets }: ContentsDetailTargetProps) {
   return (
     <>
       {/* PC: th 한 줄 + td 5열 grid (옵션 6개 이상이면 아래 줄로 wrap) */}
+      {/* 사내직원 전용이라 게시기간 글자를 사내전용 카테고리와 같은 적색(#FF1A1A)으로 (역할 라벨 색은 유지) */}
       <div className="hidden lg:block bg-white rounded-[12px] shadow-[0px_6px_32px_-8px_rgba(0,0,0,0.05)] p-6 w-[var(--page-max)]">
         <div className="flex gap-1">
           {/* Th: 投稿対象 — self-stretch 로 td grid 전체 높이만큼 늘어남 */}
@@ -73,7 +74,7 @@ export function ContentsDetailTarget({ targets }: ContentsDetailTargetProps) {
                   >
                     {opt.label}
                   </span>
-                  <p className="font-['Noto_Sans_JP'] text-[14px] leading-[1.5] text-[#101010] truncate">
+                  <p className="font-['Noto_Sans_JP'] text-[14px] leading-[1.5] text-[#FF1A1A] truncate">
                     {active ? formatPeriod(matched.startAt, matched.endAt) : "-"}
                   </p>
                 </div>
@@ -83,14 +84,14 @@ export function ContentsDetailTarget({ targets }: ContentsDetailTargetProps) {
         </div>
       </div>
 
-      {/* MO: 세로 나열 — 정렬된 활성 게시대상만 */}
+      {/* MO: 세로 나열 — 정렬된 활성 게시대상만. PC 와 같이 게시기간 글자만 적색(#FF1A1A) */}
       <div className="block lg:hidden bg-white px-6 py-[34px] w-full">
         <div className="flex flex-col gap-6">
           <p className="font-['Noto_Sans_JP'] font-medium text-[14px] leading-[1.5] text-[#45576F] mb-1">
             投稿対象
           </p>
           {sortedTargets.length === 0 ? (
-            <p className="font-['Noto_Sans_JP'] text-[14px] leading-[1.5] text-[#101010]">
+            <p className="font-['Noto_Sans_JP'] text-[14px] leading-[1.5] text-[#FF1A1A]">
               -
             </p>
           ) : (
@@ -99,7 +100,7 @@ export function ContentsDetailTarget({ targets }: ContentsDetailTargetProps) {
                 <span className="inline-flex items-center justify-center self-start px-2 py-[2px] rounded-[4px] font-['Noto_Sans_JP'] text-[14px] leading-[1.5] bg-[#EFF7FF] text-[#1060B4] font-medium">
                   {resolveLabel(t.roleCode)}
                 </span>
-                <p className="font-['Noto_Sans_JP'] text-[14px] leading-[1.5] text-[#101010]">
+                <p className="font-['Noto_Sans_JP'] text-[14px] leading-[1.5] text-[#FF1A1A]">
                   {formatPeriod(t.startAt, t.endAt)}
                 </p>
               </div>

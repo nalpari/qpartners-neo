@@ -76,7 +76,8 @@ export function ContentsDetailInfo({
           <div className="flex items-center gap-3 pl-1">
             {/* 콘텐츠 번호 — 사내직원 전용. 관리정보 테이블과 동일 조건(showManagement)으로 묶는다. */}
             {showManagement && (
-              <span className="font-['Noto_Sans_JP'] text-[14px] leading-normal text-[#45576F] whitespace-nowrap">
+              // 사내직원 전용 — 사내전용 카테고리와 같은 적색 글자(#FF1A1A)로 구분
+              <span className="font-['Noto_Sans_JP'] text-[14px] leading-normal text-[#FF1A1A] whitespace-nowrap">
                 コンテンツ番号: {contentId}
               </span>
             )}
@@ -107,7 +108,7 @@ export function ContentsDetailInfo({
       {/* 관리정보 (사내직원만 노출) */}
       {showManagement && (
         <>
-      {/* PC: 관리정보 4열 테이블 */}
+      {/* PC: 관리정보 4열 테이블 — 사내직원 전용이라 값 글자를 사내전용 카테고리와 같은 적색(#FF1A1A)으로 */}
       <div className="hidden lg:block bg-white rounded-[12px] shadow-[0px_6px_32px_-8px_rgba(0,0,0,0.05)] p-6 w-[var(--page-max)]">
         <div className="flex gap-1">
           {fields.map((field) => (
@@ -118,7 +119,7 @@ export function ContentsDetailInfo({
                 </span>
               </div>
               <div className="flex-1 flex items-center bg-white border border-[#EAF0F6] rounded-[6px] pl-4 pr-2">
-                <span className="font-['Noto_Sans_JP'] text-[14px] leading-[1.5] text-[#101010] truncate">
+                <span className="font-['Noto_Sans_JP'] text-[14px] leading-[1.5] text-[#FF1A1A] truncate">
                   {field.value}
                 </span>
               </div>
@@ -127,7 +128,7 @@ export function ContentsDetailInfo({
         </div>
       </div>
 
-      {/* MO: 관리정보 세로 카드 (토글) */}
+      {/* MO: 관리정보 세로 카드 (토글) — PC 와 같이 값 글자만 적색(#FF1A1A) */}
       <div className="block lg:hidden bg-white px-6 py-6 w-full">
         <button
           type="button"
@@ -166,7 +167,7 @@ export function ContentsDetailInfo({
                   <p className="font-['Noto_Sans_JP'] font-medium text-[14px] leading-[1.5] text-[#45576F]">
                     {field.label}
                   </p>
-                  <p className="font-['Noto_Sans_JP'] text-[14px] leading-[1.5] text-[#101010]">
+                  <p className="font-['Noto_Sans_JP'] text-[14px] leading-[1.5] text-[#FF1A1A]">
                     {field.value}
                   </p>
                 </div>
