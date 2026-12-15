@@ -32,6 +32,10 @@ export const menuCodeValues = [
   "MY_PROFILE", "MY_DOWNLOAD", "MY_INQUIRY",
   "ADM_MEMBER", "ADM_BULK_MAIL", "ADM_NOTICE", "ADM_CATEGORY",
   "ADM_PERMISSION", "ADM_MENU", "ADM_CODE",
+  // 형번관리 (검색기능 고도화 REQ-007). 여기에 없으면
+  // `GET /api/auth/me/permissions` 가 응답에서 제외해(route.ts) `has()` 가 false 가 되고,
+  // 관리자 탭이 조용히 사라진다 — DB 에 권한 행이 있어도 마찬가지다.
+  "ADM_PRODUCT_MODEL",
 ] as const;
 
 export const menuCodeSchema = z.enum(menuCodeValues);
@@ -109,6 +113,54 @@ export const idParamSchema = z.coerce
   .int("IDは整数である必要があります")
   .positive("IDは正の数である必要があります");
 
+/**
+ * 콤마 구분 양의 정수 목록 → `number[]` 변환 — URL query 공용.
+ * 빈 값·비정수·0 이하는 버리고 중복은 제거한다. 값이 없으면 `undefined`
+ * (= "이 필터를 쓰지 않음"). 검색 분류축·형번 선택 등 다중 id 파라미터가 공유한다.
+ */
+export const commaIdList = z
+  .string()
+  .optional()
+  .transform((v) =>
+    v
+      ? [
+          ...new Set(
+            v
+              .split(",")
+              .map(Number)
+              .filter((n) => Number.isInteger(n) && n > 0),
+          ),
+        ]
+      : undefined,
+  );
+
+/**
+ * 검색어 최소 길이 (3자) — 미만이면 **키워드만 빼고** 좌측 필터·정렬 조건 그대로 조회한다
+ * (목업 `eff = v.trim().length >= MIN_Q ? v : ""`, 2026-10-13 결정).
+ *
+ * 종전에는 이 게이트가 **실시간 타이핑 경로에만** 있어, 같은 2자라도 검색 버튼·Enter 로
+ * 보내면 조건에 들어갔다(자료일람 22→5건, 제품일람 6→4건, 2026-11-02 실측).
+ * 프론트 한 곳만 고치면 직접 API 호출이 남으므로 **서버 스키마를 단일 출처로 둔다** —
+ * 3자 게이트 판정은 서버가 정한다는 `/api/search/suggest` 의 기존 방침과 같다.
+ */
+export const SEARCH_KEYWORD_MIN = 3;
+
+/**
+ * 목록 조회용 검색어 — 3자 미만이면 `undefined`(= 키워드 조건 없음). 자료일람·제품일람 공용.
+ *
+ * ⚠️ 여기서 보는 것은 **전체 문자열 길이**다. 공백으로 나눈 단어의 길이는 `tokenizeKeyword`
+ * (`lib/keyword-tokens.ts`)가 같은 기준으로 다시 걸러낸다 — `ab tron` 은 전체 7자로 여기를
+ * 통과하고 `ab` 만 그쪽에서 빠진다 (Redmine #2751).
+ */
+export const searchKeyword = z
+  .string()
+  .max(100)
+  .optional()
+  .transform((v) => {
+    const trimmed = v?.trim();
+    return trimmed && trimmed.length >= SEARCH_KEYWORD_MIN ? trimmed : undefined;
+  });
+
 /** 신규/수정 여부 판단 기준 (5일) */
 export const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
 
@@ -119,3 +171,39 @@ export const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
 export const SYSTEM_ROLE_CODES: ReadonlySet<string> = new Set([
   "SUPER_ADMIN", "ADMIN", "GENERAL", "1ST_STORE", "2ND_STORE", "SEKO",
 ]);
+
+/**
+ * 제품분류(`製品分類`) 축의 `categoryCode` — 형번 카테고리 표기의 **기본 축**.
+ *
+ * 부모가 이 축이면 2Depth 만 보이고, 다른 축 하위면 `1Depth > 2Depth` 로 축을 함께 낸다
+ * (목업 `assets/qp-shell.js:230` `categoryLabel()`, 구현은 `@/components/common` 의
+ * `ProductCategoryLabel`).
+ *
+ * 화면마다 `"PROD"` 를 다시 쓰지 않는다 — 축 코드가 바뀌면 한 곳만 빠져도 그 화면에서만
+ * 축 이름이 남거나 사라진다.
+ */
+export const PRODUCT_AXIS_CODE = "PROD";
+
+/**
+ * 제품상태(`製品ステータス`) 축 코드 — **화면에서 제외하는 레거시 축**이다.
+ *
+ * 제품상태는 형번의 속성이고(REQ-007), 자료일람 표시는 연결 형번에서 파생한다(REQ-005).
+ * 그래서 이 카테고리 축은 역할이 없다. 그대로 두면 자료일람에 제품상태 컬럼이 **두 개**
+ * 생기고(카테고리 값 + 형번 파생값) 좌측 필터·콘텐츠 등록에도 쓸모없는 항목이 남는다.
+ *
+ * 운영자가 카테고리 관리에서 끄게 하지 않고 **코드가 제외한다** — 운영자가 설정할 성격의
+ * 항목이 아니고, 실수로 켜면 중복이 다시 생긴다. 카테고리 행과 거기 붙은 분류 데이터는
+ * 지우지 않는다(되돌릴 수 있도록).
+ */
+export const LEGACY_PRODUCT_STATUS_AXIS_CODE = "PRDST";
+
+/**
+ * 자료종별(`資料種別`) 축 코드 — 자동완성 자료 후보의 **부제**가 이 축으로 고정이다.
+ *
+ * 요구사항정의서 v1.1 REQ-001 「후보 표시 형식 : [자료] 제목 + 자료종류」. 목업도
+ * `sub: d.docType`(`01-search.html:2226`) 으로 이 축만 쓴다. 「값이 있는 첫 축」을
+ * 쓰면 자료마다 정보종별·제품분류가 섞여 나와 후보의 의미가 흔들린다.
+ *
+ * 개발 DB 의 1Depth 코드는 `DATA`(표시명 `資料分類` → TO-BE `資料種別`).
+ */
+export const DOC_TYPE_AXIS_CODE = "DATA";

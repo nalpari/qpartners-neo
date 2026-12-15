@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
@@ -9,7 +9,7 @@ import { formatDate } from "@/lib/format";
 import { Button, DimSpinner, Spinner } from "@/components/common";
 import { useAlertStore } from "@/lib/store";
 import type { LoginUser } from "@/lib/schemas/auth";
-import { canModifyClient } from "@/lib/auth-client";
+import { canModifyContentClient } from "@/lib/auth-client";
 import { useTargetLabels, type TargetRoleOption } from "@/hooks/use-target-labels";
 import { setListRestoreFlag } from "@/hooks/use-list-state-persist";
 import type { CategoryNode } from "@/components/contents/list/contents-contents";
@@ -20,6 +20,9 @@ import {
 } from "./contents-form-post-target";
 import type { PostTargetState } from "./contents-form-post-target";
 import { ContentsFormCategory } from "./contents-form-category";
+import type { InactiveSelectedCategory } from "./contents-form-category";
+import { ContentsFormProductModels } from "./contents-form-product-models";
+import type { ProductModelOption } from "./contents-form-product-models";
 import { ContentsFormEditor } from "./contents-form-editor";
 import {
   ContentsFormAttachment,
@@ -54,6 +57,8 @@ interface ContentDetailResponse {
     children: { id: number; categoryCode: string; name: string; isInternalOnly: boolean }[];
   }[];
   attachments: { id: number; fileName: string; fileSize: number }[];
+  /** 紐づく型番 (REQ-009) — 수정 모드 초기 선택분 */
+  productModels?: ProductModelOption[];
 }
 
 interface ContentsFormProps {
@@ -64,9 +69,16 @@ interface ContentsFormProps {
 export function ContentsForm({ mode, contentId }: ContentsFormProps) {
   // 수정 모드: 기존 데이터 로딩 → 로딩 완료 후 key로 내부 폼 리마운트
   const { data: existingData, isLoading: isLoadingContent } = useQuery<ContentDetailResponse>({
-    queryKey: ["contents", contentId],
+    // 상세 화면과 **키를 분리**한다 — 수정 폼은 비표시 형번 연결까지 받으므로 응답이 다르다.
+    // `invalidateQueries(["contents", contentId])` 는 접두사 매칭이라 이 키도 함께 무효화된다.
+    queryKey: ["contents", contentId, "edit"],
     queryFn: async () => {
-      const res = await api.get<{ data: ContentDetailResponse }>(`/contents/${contentId}`);
+      // includeHiddenProductModels — 저장이 형번 연결을 전량 교체하므로, 화면에 안 보이는
+      // 연결이 남아 있으면 저장하는 순간 끊긴다. `CONTENT.update` 보유자에게만 효력이 있다.
+      const res = await api.get<{ data: ContentDetailResponse }>(
+        `/contents/${contentId}`,
+        { params: { includeHiddenProductModels: "true" } },
+      );
       return res.data.data;
     },
     enabled: mode === "edit" && !!contentId,
@@ -126,7 +138,7 @@ function ContentsFormInner({ mode, contentId, existingData, allOptions }: Conten
     enabled: false,
   });
 
-  // edit 진입 권한 — SUPER_ADMIN=전체, ADMIN=SUPER_ADMIN 작성글 제외, 그외=본인
+  // edit 진입 권한 (Redmine #2779) — SUPER_ADMIN=전체, 그외(ADMIN 포함)=본인 작성글만
   // 권한 없으면 안내 후 상세 페이지로 되돌림 (URL 직접 입력 시에도 차단)
   // useRef 가드: refetch 로 existingData 참조가 갱신돼도 alert 은 1회만 띄움
   // contentId 가 바뀌면(SPA 전환: /contents/10/edit → /contents/11/edit) ref 를 초기화해 다음 콘텐츠에서 재평가
@@ -136,7 +148,7 @@ function ContentsFormInner({ mode, contentId, existingData, allOptions }: Conten
   }, [contentId]);
   useEffect(() => {
     if (mode !== "edit" || !existingData || !loginUser) return;
-    if (canModifyClient(loginUser, existingData)) return;
+    if (canModifyContentClient(loginUser, existingData)) return;
     if (unauthorizedAlertFiredRef.current) return;
     unauthorizedAlertFiredRef.current = true;
     openAlert({
@@ -155,6 +167,33 @@ function ContentsFormInner({ mode, contentId, existingData, allOptions }: Conten
     },
     staleTime: 5 * 60 * 1000,
   });
+
+  /**
+   * 선택돼 있는데 선택지에 없는 분류 — 운영자가 그 카테고리를 「사용 = N」 으로 돌린 경우.
+   *
+   * 선택지는 `activeOnly=true` 라 사용중지 카테고리가 빠지지만, 저장 payload 에는 id 가 그대로
+   * 남아 값은 보존된다. 보여주지 않으면 **운영자가 모르는 분류가 콘텐츠에 계속 붙어 있는**
+   * 상태가 되므로 변경 불가 상태로 노출한다.
+   *
+   * 카테고리 조회가 끝나기 전(빈 배열)에는 전부 비활성으로 보이므로 그동안은 계산하지 않는다.
+   */
+  const activeChildIds = useMemo(
+    () => new Set(categories.flatMap((parent) => parent.children.map((child) => child.id))),
+    [categories],
+  );
+  const inactiveSelectedCategories = useMemo<InactiveSelectedCategory[]>(() => {
+    if (categories.length === 0 || !existingData?.categories) return [];
+    return existingData.categories.flatMap((parent) =>
+      parent.children
+        .filter((child) => !activeChildIds.has(child.id))
+        .map((child) => ({
+          id: child.id,
+          name: child.name,
+          parentName: parent.name,
+          isInternalOnly: child.isInternalOnly,
+        })),
+    );
+  }, [categories.length, existingData, activeChildIds]);
 
   // 관리정보
   const distributor = mode === "edit" && existingData
@@ -178,7 +217,7 @@ function ContentsFormInner({ mode, contentId, existingData, allOptions }: Conten
 
   // forcedRoleCode — 비관리자 작성자/편집자의 본인 권한코드.
   // 본인 콘텐츠가 본인 목록에서 사라지는 회귀 방지 (목록 GET 가 roleCode=user.role 매칭).
-  // auth-client.canModifyClient 와 동일 폴백 (authRole 미보유 구 JWT 호환).
+  // auth-client.canModifyContentClient 와 동일 폴백 (authRole 미보유 구 JWT 호환).
   // 사내회원(SUPER_ADMIN/ADMIN) 은 항상 조회 가능하므로 강제 없음 → null.
   const effectiveRole =
     loginUser?.authRole ?? (loginUser?.userTp === "ADMIN" ? "ADMIN" : null);
@@ -198,6 +237,11 @@ function ContentsFormInner({ mode, contentId, existingData, allOptions }: Conten
   const [postTargets, setPostTargets] = useState<PostTargetState>(initialPostTargets);
   const initialCategoryIds = existingData?.categories?.flatMap((parent) => parent.children.map((child) => child.id)) ?? [];
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<number[]>(initialCategoryIds);
+  // 紐づく型番 — id 가 아니라 객체로 들고 있는다(칩 표시에 형번명·카테고리가 필요하고,
+  // 화면 안에 캐시를 두면 set-state-in-effect 규칙에 걸린다). 저장 시 id 만 뽑는다.
+  const [selectedProductModels, setSelectedProductModels] = useState<ProductModelOption[]>(
+    existingData?.productModels ?? [],
+  );
   const [title, setTitle] = useState(existingData?.title ?? "");
   const [content, setContent] = useState(existingData?.body ?? "");
   const [attachments, setAttachments] = useState<AttachmentFile[]>([]);
@@ -240,7 +284,11 @@ function ContentsFormInner({ mode, contentId, existingData, allOptions }: Conten
       return;
     }
     // 内容(본문)은 필수 아님 — 서버 스키마의 body 도 optional.
-    // 카테고리는 전체 카테고리 중 최소 1개 이상 선택해야 함.
+    //
+    // 카테고리는 전체 카테고리 중 최소 1개 이상 선택해야 한다 — **현 운영 규칙**이다.
+    // 2026-10-14 에 축별 필수(情報種別·製品分類 각 1개 이상)로 바꿨으나, 2026-11-12 회의에서
+    // 현업 업무를 유지하기로 해 운영 규칙으로 되돌렸다. 분류가 빈 자료는 좌측영역의
+    // 「その他」로 조회한다.
     if (selectedCategoryIds.length === 0) {
       openAlert({ type: "alert", message: "カテゴリを1つ以上選択してください。" });
       return;
@@ -273,6 +321,8 @@ function ContentsFormInner({ mode, contentId, existingData, allOptions }: Conten
       authorDepartment: department,
       targets,
       categoryIds: selectedCategoryIds,
+      // 전량 교체 — 빈 배열도 보낸다(연결 전부 해제가 유효한 조작이다).
+      productModelIds: selectedProductModels.map((m) => m.id),
       ...(deleteAttachmentIds.length > 0 && { deleteAttachmentIds }),
     };
 
@@ -394,6 +444,13 @@ function ContentsFormInner({ mode, contentId, existingData, allOptions }: Conten
           categories={categories}
           selectedIds={selectedCategoryIds}
           onSelectedIdsChange={setSelectedCategoryIds}
+          inactiveSelected={inactiveSelectedCategories}
+        />
+
+        {/* 紐づく型番 — 목업 02 순서대로 カテゴリ 바로 다음 */}
+        <ContentsFormProductModels
+          selected={selectedProductModels}
+          onSelectedChange={setSelectedProductModels}
         />
 
         <ContentsFormEditor
@@ -414,7 +471,7 @@ function ContentsFormInner({ mode, contentId, existingData, allOptions }: Conten
         />
 
         {/* 하단 버튼 */}
-        <div className="flex items-center justify-end gap-[6px] w-[1440px]">
+        <div className="flex items-center justify-end gap-[6px] w-[var(--page-max)]">
           <Button variant="secondary" onClick={handleList}>
             リスト
           </Button>

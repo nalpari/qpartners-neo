@@ -7,7 +7,7 @@ import { isAxiosError } from "axios";
 import api from "@/lib/axios";
 import { Button, DimSpinner } from "@/components/common";
 import { useAlertStore } from "@/lib/store";
-import { canModifyClient } from "@/lib/auth-client";
+import { canModifyContentClient } from "@/lib/auth-client";
 import { useMenuPermission } from "@/hooks/use-menu-permission";
 import { setListRestoreFlag } from "@/hooks/use-list-state-persist";
 import { MENU } from "@/lib/menu-codes";
@@ -17,6 +17,8 @@ import type { CategoryNode } from "@/components/contents/list/contents-contents"
 import { ContentsDetailInfo } from "./contents-detail-info";
 import { ContentsDetailTarget } from "./contents-detail-target";
 import { ContentsDetailCategory } from "./contents-detail-category";
+import { ContentsDetailProductModels } from "./contents-detail-product-models";
+import type { DetailProductModel } from "./contents-detail-product-models";
 import { ContentsDetailBody } from "./contents-detail-body";
 import { ContentsDetailAttachment } from "./contents-detail-attachment";
 import { ContentsDetailActions } from "./contents-detail-actions";
@@ -66,6 +68,12 @@ interface ContentDetailData {
     mimeType: string | null;
     sortOrder: number;
   }[];
+  /**
+   * 紐づく型番 (REQ-009). 표시순서 → 형번명 昇順.
+   * 서버가 노출 범위를 이미 걸러서 내려준다 — 비사내 사용자에게는 비표시 형번과
+   * 제품일람 OFF·사용중지·사내전용 카테고리의 형번이 제외된다.
+   */
+  productModels: DetailProductModel[];
   isNew: boolean;
   isUpdated: boolean;
 }
@@ -110,13 +118,13 @@ export function ContentsDetail({ contentId }: ContentsDetailProps) {
   });
 
   // Design Ref: §4.1 — 사내 사용자 판별 (UI hint 전용)
-  // ⚠️ 서버 truth source: PUT/DELETE 는 requireAdmin + canModifyResource 로 재검증됨.
+  // ⚠️ 서버 truth source: PUT/DELETE 는 requireAdmin + canModifyContent 로 재검증됨.
   //    본 플래그는 버튼/라벨 노출 제어만 담당. 클라이언트 조작으로 버튼을 강제 노출해도 서버가 거부.
   // hydration-safe: SSR/초기 hydration 은 false → Gnb 의 auth flag 전파 후 재평가
   const isInternal = useIsInternal();
-  // 삭제/수정 버튼 노출: 서버 canModifyResource 로직을 UI 에 반영 (서버 재검증 보장 전제)
-  // SUPER_ADMIN → 모든 글, ADMIN → SUPER_ADMIN 작성글 제외, 그외 → 본인 글만
-  const canModify = data ? canModifyClient(user, data) : false;
+  // 삭제/수정 버튼 노출: 서버 canModifyContent 로직을 UI 에 반영 (서버 재검증 보장 전제)
+  // SUPER_ADMIN → 모든 글, 그외(ADMIN 포함) → 본인 글만
+  const canModify = data ? canModifyContentClient(user, data) : false;
 
   // RBAC Phase 3 §버튼 정책: 작성자 가드(canModify) 통과한 버튼에 한해 메뉴 권한 alert 가드.
   // CONTENT menuCode 의 canUpdate/canDelete 가 false 면 클릭 시 "権限がありません。"
@@ -244,11 +252,16 @@ export function ContentsDetail({ contentId }: ContentsDetailProps) {
           isInternal={isInternal}
         />
 
+        {/* 紐づく型番 — 목업 자료상세의 `.dmdl` 패널. 카테고리 바로 아래가 목업 순서다. */}
+        <ContentsDetailProductModels productModels={data.productModels ?? []} />
+
         <ContentsDetailBody
           title={data.title}
           createdAt={data.createdAt}
           updatedAt={data.updatedAt}
           hasBeenUpdated={data.hasBeenUpdated}
+          isNew={data.isNew}
+          isUpdated={data.isUpdated}
           viewCount={data.viewCount}
           body={data.body}
         />
@@ -266,7 +279,7 @@ export function ContentsDetail({ contentId }: ContentsDetailProps) {
           onDelete={handleDelete}
           onEdit={handleEdit}
           onList={handleList}
-          className="w-full lg:w-[1440px] px-6 lg:px-0 pt-[14px] lg:pt-1 pb-7 lg:pb-1 justify-end"
+          className="w-full lg:w-[var(--page-max)] px-6 lg:px-0 pt-[14px] lg:pt-1 pb-7 lg:pb-1 justify-end"
         />
       </main>
     </>
