@@ -39,7 +39,7 @@ export function CategoriesContents() {
   const [expandedIds, setExpandedIds] = useState<Record<number, true>>({});
   const [isNewMode, setIsNewMode] = useState(false);
   const [filterInternalOnly, setFilterInternalOnly] = useState(false);
-  const [filterActiveOnly, setFilterActiveOnly] = useState(false);
+  const [filterActiveOnly, setFilterActiveOnly] = useState(true);
   // 「製品一覧表示のみ」 (REQ-008). 자체 값 기준 — 1Depth 는 파생값이 아니라 컬럼값으로
   // 판정한다. 부모 자체가 N 이어도 자식이 걸리면 아래 `matchSelf(p) || children.length>0`
   // 규칙으로 부모가 결과에 남아 트리 구조가 유지된다 (사내전용 필터와 동일 방식).
